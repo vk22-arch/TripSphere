@@ -1,0 +1,96 @@
+openapi: 3.0.3
+info:
+  title: TripSphere Booking & Inventory API
+  version: 1.0.0
+  description: REST API for travel search, inventory holds, reservations, sandbox payments, cancellations, refunds, and property inventory management.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local Docker / Development
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+paths:
+  /auth/register:
+    post:
+      summary: Register traveler account
+      responses:
+        '201': { description: Account created with access & refresh tokens }
+  /auth/login:
+    post:
+      summary: Login with email and password
+      responses:
+        '200': { description: Authenticated }
+  /auth/refresh:
+    post:
+      summary: Rotate refresh token and issue new access token
+      responses:
+        '200': { description: Token refreshed }
+  /properties:
+    get:
+      summary: Search properties with pagination and destination analytics
+      parameters:
+        - { name: city, in: query, schema: { type: string } }
+        - { name: checkIn, in: query, schema: { type: string, format: date } }
+        - { name: checkOut, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: Paginated property list }
+  /properties/{id}:
+    get:
+      summary: Get property details, room types, and rate plans
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Property & room types }
+  /properties/{id}/inventory:
+    put:
+      summary: Update date-based inventory (Property Manager / Admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Inventory updated }
+        '409': { description: Cannot reduce totalUnits below held + booked }
+  /holds:
+    post:
+      summary: Create TTL-bounded inventory hold (SELECT FOR UPDATE)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Hold created }
+        '409': { description: Insufficient inventory }
+  /reservations:
+    get:
+      summary: List traveler itinerary (or all reservations for staff)
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200': { description: Reservation list }
+    post:
+      summary: Confirm reservation & process sandbox payment atomically
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201': { description: Reservation confirmed }
+        '402': { description: Payment failed; inventory not booked }
+  /reservations/{bookingRef}:
+    get:
+      summary: Get reservation details by booking reference (ownership enforced)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: bookingRef, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Reservation details }
+  /reservations/{id}/cancel:
+    post:
+      summary: Cancel reservation, compute policy fee, and issue refund
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Cancelled & refunded }
+  /payments/webhook:
+    post:
+      summary: HMAC-SHA256 verified payment provider webhook reconciliation
+      responses:
+        '200': { description: Reconciled }
+        '401': { description: Invalid HMAC signature }
